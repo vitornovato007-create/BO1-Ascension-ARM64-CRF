@@ -13,6 +13,10 @@
 #include <vector>
 
 #ifdef __ANDROID__
+#include "bo1_vk_triangle_spv.h"
+#endif
+
+#ifdef __ANDROID__
 namespace
 {
 struct Renderer
@@ -27,6 +31,8 @@ struct Renderer
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent{};
     VkRenderPass renderPass = VK_NULL_HANDLE;
+    VkPipelineLayout triangleLayout = VK_NULL_HANDLE;
+    VkPipeline trianglePipeline = VK_NULL_HANDLE;
     VkCommandPool commandPool = VK_NULL_HANDLE;
     VkCommandBuffer command = VK_NULL_HANDLE;
     VkSemaphore acquired = VK_NULL_HANDLE;
@@ -73,6 +79,10 @@ void DestroySwapchainResources()
     for (VkFramebuffer f : g.framebuffers)
         if (f) vkDestroyFramebuffer(g.device, f, nullptr);
     g.framebuffers.clear();
+    if (g.trianglePipeline) vkDestroyPipeline(g.device, g.trianglePipeline, nullptr);
+    g.trianglePipeline = VK_NULL_HANDLE;
+    if (g.triangleLayout) vkDestroyPipelineLayout(g.device, g.triangleLayout, nullptr);
+    g.triangleLayout = VK_NULL_HANDLE;
     if (g.renderPass) vkDestroyRenderPass(g.device, g.renderPass, nullptr);
     g.renderPass = VK_NULL_HANDLE;
     for (VkImageView v : g.views)
@@ -97,6 +107,95 @@ void Destroy()
     if (g.surface && g.instance) vkDestroySurfaceKHR(g.instance, g.surface, nullptr);
     if (g.instance) vkDestroyInstance(g.instance, nullptr);
     g = Renderer{};
+}
+
+bool CreateTrianglePipeline()
+{
+    VkShaderModuleCreateInfo sm{};
+    sm.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    sm.codeSize = sizeof(bo1_vk_triangle_vert_spv);
+    sm.pCode = bo1_vk_triangle_vert_spv;
+    VkShaderModule vertex = VK_NULL_HANDLE;
+    VkResult r = vkCreateShaderModule(g.device, &sm, nullptr, &vertex);
+    if (r != VK_SUCCESS) { Log("triangle vertex shader module failed", r); return false; }
+    sm.codeSize = sizeof(bo1_vk_triangle_frag_spv);
+    sm.pCode = bo1_vk_triangle_frag_spv;
+    VkShaderModule fragment = VK_NULL_HANDLE;
+    r = vkCreateShaderModule(g.device, &sm, nullptr, &fragment);
+    if (r != VK_SUCCESS) { Log("triangle fragment shader module failed", r); vkDestroyShaderModule(g.device, vertex, nullptr); return false; }
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vertex;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = fragment;
+    stages[1].pName = "main";
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{};
+    vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    VkPipelineInputAssemblyStateCreateInfo assembly{};
+    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkViewport viewport{0.0f, 0.0f, (float)g.extent.width, (float)g.extent.height, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, g.extent};
+    VkPipelineViewportStateCreateInfo viewportState{};
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.pViewports = &viewport;
+    viewportState.scissorCount = 1;
+    viewportState.pScissors = &scissor;
+    VkPipelineRasterizationStateCreateInfo raster{};
+    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    raster.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{};
+    multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend{};
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+        VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo blendState{};
+    blendState.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    blendState.attachmentCount = 1;
+    blendState.pAttachments = &blend;
+    VkPipelineLayoutCreateInfo layout{};
+    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    r = vkCreatePipelineLayout(g.device, &layout, nullptr, &g.triangleLayout);
+    if (r != VK_SUCCESS) { Log("triangle pipeline layout failed", r); goto fail; }
+
+    VkGraphicsPipelineCreateInfo pi{};
+    pi.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pi.stageCount = 2;
+    pi.pStages = stages;
+    pi.pVertexInputState = &vertexInput;
+    pi.pInputAssemblyState = &assembly;
+    pi.pViewportState = &viewportState;
+    pi.pRasterizationState = &raster;
+    pi.pMultisampleState = &multisample;
+    pi.pColorBlendState = &blendState;
+    pi.layout = g.triangleLayout;
+    pi.renderPass = g.renderPass;
+    pi.subpass = 0;
+    r = vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &pi, nullptr, &g.trianglePipeline);
+    if (r != VK_SUCCESS) { Log("triangle graphics pipeline failed", r); goto fail; }
+    vkDestroyShaderModule(g.device, fragment, nullptr);
+    vkDestroyShaderModule(g.device, vertex, nullptr);
+    Log("V1 triangle graphics pipeline ready");
+    return true;
+
+fail:
+    if (g.trianglePipeline) vkDestroyPipeline(g.device, g.trianglePipeline, nullptr);
+    g.trianglePipeline = VK_NULL_HANDLE;
+    if (g.triangleLayout) vkDestroyPipelineLayout(g.device, g.triangleLayout, nullptr);
+    g.triangleLayout = VK_NULL_HANDLE;
+    vkDestroyShaderModule(g.device, fragment, nullptr);
+    vkDestroyShaderModule(g.device, vertex, nullptr);
+    return false;
 }
 
 bool CreateSwapchain(SDL_Window *window)
@@ -226,6 +325,7 @@ bool CreateSwapchain(SDL_Window *window)
     rp.dependencyCount = 1; rp.pDependencies = &dep;
     r = vkCreateRenderPass(g.device, &rp, nullptr, &g.renderPass);
     if (r != VK_SUCCESS) { Log("vkCreateRenderPass failed", r); return false; }
+    if (!CreateTrianglePipeline()) return false;
 
     // A present-wait semaphore is owned by each swapchain image. Reacquiring that image
     // guarantees the previous presentation operation has finished waiting on its semaphore.
@@ -415,6 +515,8 @@ extern "C" int bo1_native_vulkan_renderer_present(float red, float green, float 
     rp.renderPass = g.renderPass; rp.framebuffer = g.framebuffers[index];
     rp.renderArea.extent = g.extent; rp.clearValueCount = 1; rp.pClearValues = &clear;
     vkCmdBeginRenderPass(g.command, &rp, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBindPipeline(g.command, VK_PIPELINE_BIND_POINT_GRAPHICS, g.trianglePipeline);
+    vkCmdDraw(g.command, 3, 1, 0, 0);
     vkCmdEndRenderPass(g.command);
     r = vkEndCommandBuffer(g.command);
     if (r != VK_SUCCESS) { Log("command buffer end failed", r); Destroy(); return 0; }
