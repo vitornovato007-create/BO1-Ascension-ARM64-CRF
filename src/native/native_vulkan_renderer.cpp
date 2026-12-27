@@ -122,7 +122,12 @@ bool CreateTrianglePipeline()
     sm.pCode = bo1_vk_triangle_frag_spv;
     VkShaderModule fragment = VK_NULL_HANDLE;
     r = vkCreateShaderModule(g.device, &sm, nullptr, &fragment);
-    if (r != VK_SUCCESS) { Log("triangle fragment shader module failed", r); vkDestroyShaderModule(g.device, vertex, nullptr); return false; }
+    if (r != VK_SUCCESS)
+    {
+        Log("triangle fragment shader module failed", r);
+        vkDestroyShaderModule(g.device, vertex, nullptr);
+        return false;
+    }
 
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -163,39 +168,40 @@ bool CreateTrianglePipeline()
     blendState.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     blendState.attachmentCount = 1;
     blendState.pAttachments = &blend;
+
     VkPipelineLayoutCreateInfo layout{};
     layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     r = vkCreatePipelineLayout(g.device, &layout, nullptr, &g.triangleLayout);
-    if (r != VK_SUCCESS) { Log("triangle pipeline layout failed", r); goto fail; }
-
-    VkGraphicsPipelineCreateInfo pi{};
-    pi.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    pi.stageCount = 2;
-    pi.pStages = stages;
-    pi.pVertexInputState = &vertexInput;
-    pi.pInputAssemblyState = &assembly;
-    pi.pViewportState = &viewportState;
-    pi.pRasterizationState = &raster;
-    pi.pMultisampleState = &multisample;
-    pi.pColorBlendState = &blendState;
-    pi.layout = g.triangleLayout;
-    pi.renderPass = g.renderPass;
-    pi.subpass = 0;
-    r = vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &pi, nullptr, &g.trianglePipeline);
-    if (r != VK_SUCCESS) { Log("triangle graphics pipeline failed", r); goto fail; }
+    if (r == VK_SUCCESS)
+    {
+        VkGraphicsPipelineCreateInfo pi{};
+        pi.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        pi.stageCount = 2;
+        pi.pStages = stages;
+        pi.pVertexInputState = &vertexInput;
+        pi.pInputAssemblyState = &assembly;
+        pi.pViewportState = &viewportState;
+        pi.pRasterizationState = &raster;
+        pi.pMultisampleState = &multisample;
+        pi.pColorBlendState = &blendState;
+        pi.layout = g.triangleLayout;
+        pi.renderPass = g.renderPass;
+        pi.subpass = 0;
+        r = vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &pi, nullptr, &g.trianglePipeline);
+    }
     vkDestroyShaderModule(g.device, fragment, nullptr);
     vkDestroyShaderModule(g.device, vertex, nullptr);
+    if (r != VK_SUCCESS)
+    {
+        Log("triangle graphics pipeline creation failed", r);
+        if (g.trianglePipeline) vkDestroyPipeline(g.device, g.trianglePipeline, nullptr);
+        g.trianglePipeline = VK_NULL_HANDLE;
+        if (g.triangleLayout) vkDestroyPipelineLayout(g.device, g.triangleLayout, nullptr);
+        g.triangleLayout = VK_NULL_HANDLE;
+        return false;
+    }
     Log("V1 triangle graphics pipeline ready");
     return true;
-
-fail:
-    if (g.trianglePipeline) vkDestroyPipeline(g.device, g.trianglePipeline, nullptr);
-    g.trianglePipeline = VK_NULL_HANDLE;
-    if (g.triangleLayout) vkDestroyPipelineLayout(g.device, g.triangleLayout, nullptr);
-    g.triangleLayout = VK_NULL_HANDLE;
-    vkDestroyShaderModule(g.device, fragment, nullptr);
-    vkDestroyShaderModule(g.device, vertex, nullptr);
-    return false;
 }
 
 bool CreateSwapchain(SDL_Window *window)
