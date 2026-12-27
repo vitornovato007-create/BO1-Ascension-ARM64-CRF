@@ -763,14 +763,14 @@ extern "C" void bo1_native_video_register(void)
         }
         bo1_native_video_native_vulkan_test_stop();
         fprintf(stderr,
-            "native-vk-test: %s frames=%u duration_ms=%u; continuing with selected game renderer\\n",
+            "native-vk-test: %s frames=%u duration_ms=%u; continuing with selected game renderer\n",
             renderFailed ? "FAILED" : "PASS",
             presentedFrames, (unsigned int)(SDL_GetTicks() - testStart));
     }
     else
     {
         fprintf(stderr,
-            "native-vk-test: SKIPPED/FAILED to initialize; continuing with selected game renderer\\n");
+            "native-vk-test: SKIPPED/FAILED to initialize; continuing with selected game renderer\n");
     }
 #endif
 }
