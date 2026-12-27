@@ -272,6 +272,7 @@ private:
     GLCaps m_glcaps;
     GLStateCache m_cache;
     intptr_t m_context = 0;
+    NativeBackend *m_backend = nullptr; // native lifecycle adapter; GL resource/draw path remains in Device
     SwapChain *m_swapChain = nullptr;
     Surface *m_autoDepth = nullptr;
     bool m_inScene = false;
