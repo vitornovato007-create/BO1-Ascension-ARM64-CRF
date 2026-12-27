@@ -742,6 +742,37 @@ extern "C" void bo1_native_video_register(void)
     host.resize = Resize;
     host.swap = Swap;
     d3d9shim_set_host(&host);
+
+#ifdef __ANDROID__
+    // Startup diagnostic: render the standalone V1 Vulkan triangle before Com_Init creates
+    // the game's GLES/DXVK window. Failure is non-fatal; the selected game renderer still starts.
+    if (bo1_native_video_native_vulkan_test_start(1280, 720))
+    {
+        const Uint32 testStart = SDL_GetTicks();
+        unsigned int presentedFrames = 0;
+        bool renderFailed = false;
+        while ((Uint32)(SDL_GetTicks() - testStart) < 2000)
+        {
+            if (!bo1_native_video_native_vulkan_test_frame())
+            {
+                renderFailed = true;
+                break;
+            }
+            ++presentedFrames;
+            SDL_Delay(16);
+        }
+        bo1_native_video_native_vulkan_test_stop();
+        fprintf(stderr,
+            "native-vk-test: %s frames=%u duration_ms=%u; continuing with selected game renderer\\n",
+            renderFailed ? "FAILED" : "PASS",
+            presentedFrames, (unsigned int)(SDL_GetTicks() - testStart));
+    }
+    else
+    {
+        fprintf(stderr,
+            "native-vk-test: SKIPPED/FAILED to initialize; continuing with selected game renderer\\n");
+    }
+#endif
 }
 
 extern "C" void bo1_native_video_pump(void)
