@@ -32,6 +32,7 @@ template <class T> using bo1_host_ptr = T *;   // standalone shim builds (unit t
 #include "d3d9_shader_translate.h"
 #include "d3d9_states.h"
 #include "d3d9_vertexdecl.h"
+#include "d3d9_backend.h"
 
 // Resource<I> deliberately implements IDirect3DResource9 methods without `override` (it is also used for interfaces
 // that do not have them); the concrete classes forward explicitly.
