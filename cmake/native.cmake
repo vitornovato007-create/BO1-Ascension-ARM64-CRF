@@ -70,6 +70,32 @@ file(GLOB BO1_NATIVE_PLATFORM_SOURCES CONFIGURE_DEPENDS
     "${NATIVE_DIR}/*.cpp"
 )
 
+# ----- Native Vulkan V1 triangle shaders (host-compiled, Vulkan 1.1 SPIR-V) -----
+# The Android Docker image installs glslang-tools. Compile on the host so the APK does not
+# need a runtime shader compiler and the device only needs the Vulkan 1.1 baseline.
+if (BO1_NATIVE_ANDROID)
+    find_program(BO1_GLSLANG_VALIDATOR glslangValidator REQUIRED)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(BO1_VK_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated-vulkan")
+    set(BO1_VK_SHADER_HEADER "${BO1_VK_SHADER_DIR}/bo1_vk_triangle_spv.h")
+    add_custom_command(
+        OUTPUT "${BO1_VK_SHADER_HEADER}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/native/embed-vulkan-shaders.py"
+            "${BO1_GLSLANG_VALIDATOR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/native/shaders/bo1_triangle.vert"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/native/shaders/bo1_triangle.frag"
+            "${BO1_VK_SHADER_HEADER}"
+        DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/native/embed-vulkan-shaders.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/native/shaders/bo1_triangle.vert"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/native/shaders/bo1_triangle.frag"
+        VERBATIM
+    )
+    add_custom_target(bo1_vk_shaders DEPENDS "${BO1_VK_SHADER_HEADER}")
+    add_dependencies(${BIN_NAME} bo1_vk_shaders)
+    target_include_directories(${BIN_NAME} PRIVATE "${BO1_VK_SHADER_DIR}")
+endif()
+
 # ----- Architecture -----
 set(BO1_NATIVE_ARCH_FLAGS "")
 if (BO1_NATIVE_ARCH STREQUAL "x86")
