@@ -145,17 +145,21 @@ void Device::createContext()
     m_context = (intptr_t)ctx;
     auto ext = [&](const char *name) { return emscripten_webgl_enable_extension(ctx, name) != 0; };
 #else
-    // native: the platform layer owns the window and the GLES 3 context (d3d9shim_set_host)
+    // Native backend selection is intentionally GLES-only in this stage. The interface is
+    // API-neutral, but the D3D9 resource/state/draw implementation below is still GLES-specific.
     const d3d9shim_host *host = nativeHost();
-    if (!host || !host->create_context) {
-        D3D9_ERROR("no context host registered (d3d9shim_set_host): cannot create a device");
+    if (!m_backend)
+        m_backend = createGLESBackend(host);
+    if (!m_backend) {
+        D3D9_ERROR("no native backend host registered (d3d9shim_set_host)");
         return;
     }
-    if (!host->create_context(640, 480)) {
-        D3D9_ERROR("the host could not create an OpenGL ES 3 context");
+    if (!m_backend->initialize(640, 480)) {
+        D3D9_ERROR("the GLES backend could not create an OpenGL ES 3 context");
         return;
     }
     m_context = 1;
+    D3D9_INFO("native D3D9 lifecycle backend: %s", m_backend->name());
     auto ext = [&](const char *name) { return nativeHasExtension(name); };
 #endif
     GLCaps c;
@@ -196,14 +200,14 @@ static void fillPresentDefaults(D3DPRESENT_PARAMETERS *pp)
     }
 }
 
-static void setCanvasSize(UINT w, UINT h)
+static void setCanvasSize(UINT w, UINT h, NativeBackend *backend)
 {
 #ifdef __EMSCRIPTEN__
+    (void)backend;
     emscripten_set_canvas_element_size(g_canvasSelector.c_str(), (int)w, (int)h);
 #else
-    const d3d9shim_host *host = nativeHost();
-    if (host && host->resize)
-        host->resize((int)w, (int)h);
+    if (backend)
+        backend->resize((int)w, (int)h);
 #endif
 }
 
@@ -215,7 +219,7 @@ HRESULT Device::init(D3DPRESENT_PARAMETERS *pp)
     if (!m_context)
         return D3DERR_NOTAVAILABLE;
     fillPresentDefaults(pp);
-    setCanvasSize(pp->BackBufferWidth, pp->BackBufferHeight);
+    setCanvasSize(pp->BackBufferWidth, pp->BackBufferHeight, m_backend);
 
 #ifdef __EMSCRIPTEN__
     glGenVertexArrays(1, &m_vao);
@@ -300,7 +304,9 @@ Device::~Device()
     m_swapChain = nullptr;
     m_autoDepth = nullptr;
     processDeferred();
-    // The WebGL context is kept for the next device on this canvas (see createContext).
+    delete m_backend;
+    m_backend = nullptr;
+    // The browser context is kept for the next device on this canvas (see createContext).
     m_d3d->Release();
 }
 
@@ -668,9 +674,8 @@ HRESULT Device::Present(const RECT *, const RECT *, HWND, const struct _RGNDATA 
     presentBlit();
 #ifndef __EMSCRIPTEN__
     // native: nothing shows the default framebuffer for us (the browser does at the end of the task)
-    if (const d3d9shim_host *host = nativeHost())
-        if (host->swap)
-            host->swap();
+    if (m_backend)
+        m_backend->present();
     DRAWPROF_END(present);
     {
         // a slow frame: where the draw path's time went (DRAWPROF, with d3d9shim_set_draw_profile)
