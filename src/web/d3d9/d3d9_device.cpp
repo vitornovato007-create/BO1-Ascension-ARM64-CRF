@@ -640,7 +640,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS *pp)
     if (m_activeOcclusion)
         m_activeOcclusion->Issue(D3DISSUE_END);
     fillPresentDefaults(pp);
-    setCanvasSize(pp->BackBufferWidth, pp->BackBufferHeight);
+    setCanvasSize(pp->BackBufferWidth, pp->BackBufferHeight, m_backend);
     m_swapChain->reset(*pp);
     if (m_autoDepth) {
         m_autoDepth->destroyInternal();
