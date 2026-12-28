@@ -387,7 +387,17 @@ int SDL_main(int argc, char **argv)
         return 1;
     }
     if (chdir(game) != 0)
-        Say("chdir(%s): %s", game, strerror(errno));
+    {
+        Say("ERROR: cannot enter selected game folder %s: %s", game, strerror(errno));
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Black Ops",
+            "The selected game folder exists, but the engine cannot enter it. Check Android file access permissions and select the folder containing localization.txt and zone/ again.", NULL);
+        return 1;
+    }
+    {
+        char currentDirectory[1024];
+        if (getcwd(currentDirectory, sizeof(currentDirectory)))
+            Say("working directory verified: %s", currentDirectory);
+    }
 
     char *engineArgv[96];
     int engineArgc = 0;
