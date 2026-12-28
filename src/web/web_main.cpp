@@ -578,7 +578,18 @@ static int EngineMain(int argc, bo1_host_str *argv)
     for (int i = 1; i < argc; ++i)
     {
         cmdline += ' ';
-        cmdline += argv[i];
+        const std::string argument = argv[i] ? argv[i] : "";
+        // EngineMain receives one argv token per value, but WinMain-style command-line
+        // parsing happens later. Preserve paths (notably fs_b/fs_h) as one token when
+        // they contain spaces instead of letting the engine truncate them at the first space.
+        if (argument.find_first_of(" \\t\\r\\n") != std::string::npos)
+        {
+            cmdline += '"';
+            cmdline += argument;
+            cmdline += '"';
+        }
+        else
+            cmdline += argument;
     }
     std::string game = ArgValue(argc, argv, "fs_b");
     if (game.empty())
